@@ -651,7 +651,7 @@ func (m model) listView(width, height int) string {
 		}
 		for i := start; i < len(m.filtered) && len(lines) < height; i++ {
 			c := m.filtered[i]
-			status := "[d]"
+			status := "[ ]"
 			if c.Running {
 				status = "[u]"
 			}
