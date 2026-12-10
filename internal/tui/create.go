@@ -10,7 +10,7 @@ import (
 	"github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 
-	"codeberg.org/2ug/morgul/internal/config"
+	"200ug/morgul/internal/config"
 )
 
 // Enters the single-view container creation form.

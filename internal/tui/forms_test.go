@@ -3,7 +3,7 @@ package tui
 import (
 	"testing"
 
-	"codeberg.org/2ug/morgul/internal/config"
+	"200ug/morgul/internal/config"
 )
 
 func TestParsePorts(t *testing.T) {

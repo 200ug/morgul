@@ -1,4 +1,4 @@
-module codeberg.org/2ug/morgul
+module 200ug/morgul
 
 go 1.24.5
 

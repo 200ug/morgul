@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"codeberg.org/2ug/morgul/internal/config"
+	"200ug/morgul/internal/config"
 )
 
 // Copies the blueprint's configs from their original locations into the

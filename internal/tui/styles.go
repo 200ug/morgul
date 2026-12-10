@@ -4,7 +4,7 @@ import (
 	"github.com/charmbracelet/huh"
 	"github.com/charmbracelet/lipgloss"
 
-	"codeberg.org/2ug/morgul/internal/config"
+	"200ug/morgul/internal/config"
 )
 
 // Palette used by the whole TUI; every color is loaded from the config

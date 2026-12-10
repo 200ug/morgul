@@ -10,8 +10,8 @@ import (
 	"strconv"
 	"strings"
 
-	"codeberg.org/2ug/morgul/internal/config"
-	"codeberg.org/2ug/morgul/internal/podman"
+	"200ug/morgul/internal/config"
+	"200ug/morgul/internal/podman"
 )
 
 // Persisted configuration for a single container, stored as pod_spec.json

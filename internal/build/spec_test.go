@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"codeberg.org/2ug/morgul/internal/config"
+	"200ug/morgul/internal/config"
 )
 
 func testBlueprint(name string) *config.Blueprint {

@@ -6,8 +6,8 @@ import (
 	"path/filepath"
 	"time"
 
-	"codeberg.org/2ug/morgul/internal/podman"
-	"codeberg.org/2ug/morgul/internal/util"
+	"200ug/morgul/internal/podman"
+	"200ug/morgul/internal/util"
 )
 
 // Returns a container name and hostname that are guaranteed to be unique

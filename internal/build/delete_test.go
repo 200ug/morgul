@@ -7,8 +7,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"codeberg.org/2ug/morgul/internal/config"
-	"codeberg.org/2ug/morgul/internal/podman"
+	"200ug/morgul/internal/config"
+	"200ug/morgul/internal/podman"
 )
 
 type fakeClient struct {

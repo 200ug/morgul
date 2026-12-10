@@ -10,8 +10,8 @@ import (
 	"github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/huh"
 
-	"codeberg.org/2ug/morgul/internal/build"
-	"codeberg.org/2ug/morgul/internal/config"
+	"200ug/morgul/internal/build"
+	"200ug/morgul/internal/config"
 )
 
 func (m model) updateForm(msg tea.Msg) (model, tea.Cmd) {

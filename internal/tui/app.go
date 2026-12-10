@@ -11,9 +11,9 @@ import (
 	"github.com/charmbracelet/huh"
 	"github.com/charmbracelet/lipgloss"
 
-	"codeberg.org/2ug/morgul/internal/build"
-	"codeberg.org/2ug/morgul/internal/config"
-	"codeberg.org/2ug/morgul/internal/podman"
+	"200ug/morgul/internal/build"
+	"200ug/morgul/internal/config"
+	"200ug/morgul/internal/podman"
 )
 
 const (

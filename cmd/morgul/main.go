@@ -6,9 +6,9 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
-	"codeberg.org/2ug/morgul/internal/config"
-	"codeberg.org/2ug/morgul/internal/podman"
-	"codeberg.org/2ug/morgul/internal/tui"
+	"200ug/morgul/internal/config"
+	"200ug/morgul/internal/podman"
+	"200ug/morgul/internal/tui"
 )
 
 func main() {
