@@ -100,6 +100,15 @@ func removeCmd(client podman.Client, c podman.Container) tea.Cmd {
 func stopCmd(client podman.Client, name string, force bool) tea.Cmd {
 	return func() tea.Msg {
 		if err := client.StopContainer(name, force); err != nil {
+			// the desired state is already reached if the container is gone
+			// or no longer running, so do not surface this as an error
+			exists, running := client.ContainerExists(name)
+			if !exists {
+				return opResultMsg{notif: "Container no longer exists"}
+			}
+			if !running {
+				return opResultMsg{notif: "Container is already stopped"}
+			}
 			return opResultMsg{err: err}
 		}
 		if force {

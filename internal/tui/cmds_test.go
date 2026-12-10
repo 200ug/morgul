@@ -1,0 +1,105 @@
+package tui
+
+import (
+	"errors"
+	"testing"
+
+	"200ug/morgul/internal/podman"
+)
+
+type fakeStopClient struct {
+	podman.Client
+
+	stopErr error
+	exists  bool
+	running bool
+}
+
+func (f *fakeStopClient) StopContainer(string, bool) error {
+	return f.stopErr
+}
+
+func (f *fakeStopClient) ContainerExists(string) (bool, bool) {
+	return f.exists, f.running
+}
+
+func TestStopCmd(t *testing.T) {
+	stopErr := errors.New("exit status 125")
+
+	tests := []struct {
+		name      string
+		force     bool
+		stopErr   error
+		exists    bool
+		running   bool
+		wantNotif string
+		wantErr   bool
+	}{
+		{
+			name:      "stop succeeds",
+			exists:    true,
+			running:   true,
+			wantNotif: "Container stopped successfully",
+		},
+		{
+			name:      "kill succeeds",
+			force:     true,
+			exists:    true,
+			running:   true,
+			wantNotif: "Container killed successfully",
+		},
+		{
+			name:    "stop fails while running",
+			stopErr: stopErr,
+			exists:  true,
+			running: true,
+			wantErr: true,
+		},
+		{
+			name:    "kill fails while running",
+			force:   true,
+			stopErr: stopErr,
+			exists:  true,
+			running: true,
+			wantErr: true,
+		},
+		{
+			name:      "stop fails when already stopped",
+			stopErr:   stopErr,
+			exists:    true,
+			wantNotif: "Container is already stopped",
+		},
+		{
+			name:      "kill fails when already stopped",
+			force:     true,
+			stopErr:   stopErr,
+			exists:    true,
+			wantNotif: "Container is already stopped",
+		},
+		{
+			name:      "stop fails when container is missing",
+			stopErr:   stopErr,
+			wantNotif: "Container no longer exists",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			client := &fakeStopClient{stopErr: tt.stopErr, exists: tt.exists, running: tt.running}
+
+			msg, ok := stopCmd(client, "proj-atomics", tt.force)().(opResultMsg)
+			if !ok {
+				t.Fatalf("unexpected message type")
+			}
+			if tt.wantErr && msg.err == nil {
+				t.Fatal("expected an error")
+			}
+			if !tt.wantErr && msg.err != nil {
+				t.Fatalf("unexpected error: %v", msg.err)
+			}
+			if msg.notif != tt.wantNotif {
+				t.Errorf("notification: got %q, want %q", msg.notif, tt.wantNotif)
+			}
+		})
+	}
+}
