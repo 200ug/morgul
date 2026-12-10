@@ -11,7 +11,11 @@ import (
 	"strings"
 )
 
-const DetachKeys = "ctrl-x,ctrl-q"
+const (
+	DetachKeys = "ctrl-x,ctrl-q"
+
+	maxCommandErrorLen = 200
+)
 
 // Implements Client by shelling out to the podman binary.
 type ExecClient struct{}
@@ -186,8 +190,8 @@ func (c *ExecClient) ContainerExists(name string) (bool, bool) {
 }
 
 func (c *ExecClient) run(args ...string) error {
-	cmd := exec.Command("podman", args...)
-	return cmd.Run()
+	out, err := exec.Command("podman", args...).CombinedOutput()
+	return commandError(err, out)
 }
 
 func (c *ExecClient) runWithOutput(out io.Writer, args ...string) error {
@@ -198,5 +202,29 @@ func (c *ExecClient) runWithOutput(out io.Writer, args ...string) error {
 }
 
 func (c *ExecClient) output(args ...string) ([]byte, error) {
-	return exec.Command("podman", args...).Output()
+	out, err := exec.Command("podman", args...).Output()
+	if err == nil {
+		return out, nil
+	}
+	var exitErr *exec.ExitError
+	if errors.As(err, &exitErr) {
+		err = commandError(err, exitErr.Stderr)
+	}
+	return out, err
+}
+
+// Keeps the command's own message alongside the exit status, normalized to a
+// single capped line so it fits in a TUI notification.
+func commandError(err error, detail []byte) error {
+	if err == nil {
+		return nil
+	}
+	msg := strings.TrimPrefix(strings.Join(strings.Fields(string(detail)), " "), "Error: ")
+	if msg == "" {
+		return err
+	}
+	if runes := []rune(msg); len(runes) > maxCommandErrorLen {
+		msg = string(runes[:maxCommandErrorLen]) + "..."
+	}
+	return fmt.Errorf("%s: %w", msg, err)
 }
