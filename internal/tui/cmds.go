@@ -3,6 +3,7 @@ package tui
 import (
 	"fmt"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/charmbracelet/bubbletea"
@@ -85,15 +86,18 @@ func removeCmd(client podman.Client, c podman.Container) tea.Cmd {
 		spec, err := build.LoadSpec(c.ProjectPath, c.Name)
 		if err != nil {
 			// project root (and thus pod_spec.json) may be gone; infer from listing
-			if rmErr := build.RemoveContainerByInfo(client, c); rmErr != nil {
+			res, rmErr := build.RemoveContainerByInfo(client, c)
+			if rmErr != nil {
 				return opResultMsg{err: rmErr}
 			}
-			return opResultMsg{notif: "Container removed successfully", warn: "spec missing; inferred from listing"}
+			warns := append([]string{"spec missing; inferred from listing"}, res.Warnings...)
+			return opResultMsg{notif: "Container removed successfully", warn: strings.Join(warns, "; ")}
 		}
-		if err := spec.Remove(client); err != nil {
+		res, err := spec.Remove(client)
+		if err != nil {
 			return opResultMsg{err: err}
 		}
-		return opResultMsg{notif: "Container removed successfully"}
+		return opResultMsg{notif: "Container removed successfully", warn: strings.Join(res.Warnings, "; ")}
 	}
 }
 

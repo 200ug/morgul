@@ -10,17 +10,47 @@ import (
 type fakeStopClient struct {
 	podman.Client
 
-	stopErr error
-	exists  bool
-	running bool
+	stopErr   error
+	removeErr error
+	imageErr  error
+	exists    bool
+	running   bool
 }
 
 func (f *fakeStopClient) StopContainer(string, bool) error {
 	return f.stopErr
 }
 
+func (f *fakeStopClient) RemoveContainer(string) error {
+	return f.removeErr
+}
+
+func (f *fakeStopClient) RemoveImage(string) error {
+	return f.imageErr
+}
+
 func (f *fakeStopClient) ContainerExists(string) (bool, bool) {
 	return f.exists, f.running
+}
+
+func TestRemoveCmd_WarnsWhenSpecMissingAndImageInUse(t *testing.T) {
+	client := &fakeStopClient{imageErr: podman.ErrImageInUse}
+	c := podman.Container{Name: "proj-atomics", ImageTag: "shared-image", ProjectPath: t.TempDir()}
+
+	msg, ok := removeCmd(client, c)().(opResultMsg)
+	if !ok {
+		t.Fatalf("unexpected message type")
+	}
+	if msg.err != nil {
+		t.Fatalf("unexpected error: %v", msg.err)
+	}
+	if msg.notif != "Container removed successfully" {
+		t.Errorf("notification: got %q", msg.notif)
+	}
+	want := "spec missing; inferred from listing; image is still in use"
+	if msg.warn != want {
+		t.Errorf("warning: got %q, want %q", msg.warn, want)
+	}
 }
 
 func TestStopCmd(t *testing.T) {

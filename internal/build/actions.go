@@ -1,6 +1,7 @@
 package build
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -82,69 +83,105 @@ func (s *Spec) Recreate(client podman.Client) error {
 	return s.WriteToDisk()
 }
 
-// Removes the container, its image, and its scoped .morgul directory.
-func (s *Spec) Remove(client podman.Client) error {
-	if exists, running := client.ContainerExists(s.ContainerName); exists {
-		if running {
-			if err := client.StopContainer(s.ContainerName, true); err != nil {
-				return err
-			}
-		}
-		if err := client.RemoveContainer(s.ContainerName); err != nil {
-			return err
-		}
+// Non-fatal conditions from a removal, such as an image that remains in use.
+type RemoveResult struct {
+	Warnings []string
+}
+
+// Removes the container, its image, and its scoped .morgul directory. The
+// directory is cleaned up even when the image cannot be removed.
+func (s *Spec) Remove(client podman.Client) (RemoveResult, error) {
+	var res RemoveResult
+	if err := client.RemoveContainer(s.ContainerName); err != nil {
+		return res, err
 	}
-	if err := client.RemoveImage(s.ImageTag); err != nil {
-		return err
+	warn, imageErr := removeImage(client, s.ImageTag)
+	if warn != "" {
+		res.Warnings = append(res.Warnings, warn)
 	}
-	return removeContainerDirs(s.ProjectPath, s.ContainerName)
+	dirErr := removeContainerDirs(s.ProjectPath, s.ContainerName)
+	return res, errors.Join(imageErr, dirErr)
 }
 
 // Removes a container and its image using only listing-derived metadata, so it
 // works even when the project root (and thus pod_spec.json) has been removed.
-func RemoveContainerByInfo(client podman.Client, c podman.Container) error {
-	if exists, running := client.ContainerExists(c.Name); exists {
-		if running {
-			if err := client.StopContainer(c.Name, true); err != nil {
-				return err
-			}
-		}
-		if err := client.RemoveContainer(c.Name); err != nil {
-			return err
-		}
+func RemoveContainerByInfo(client podman.Client, c podman.Container) (RemoveResult, error) {
+	var res RemoveResult
+	if err := client.RemoveContainer(c.Name); err != nil {
+		return res, err
 	}
-	if err := client.RemoveImage(c.ImageTag); err != nil {
-		return err
+	warn, imageErr := removeImage(client, c.ImageTag)
+	if warn != "" {
+		res.Warnings = append(res.Warnings, warn)
 	}
-	return removeContainerDirs(c.ProjectPath, c.Name)
+	dirErr := removeContainerDirs(c.ProjectPath, c.Name)
+	return res, errors.Join(imageErr, dirErr)
 }
 
 // Purges all containers, their images, named volumes, and .morgul
 // directories. Containers whose pod_spec.json is missing are still removed,
-// using listing-derived metadata.
+// using listing-derived metadata. Container removal completes before images
+// and volumes are touched, so shared resources survive until their last user
+// is gone.
 func Purge(client podman.Client, containers []podman.Container) error {
+	var errs []error
+	images := map[string]struct{}{}
 	volumes := map[string]struct{}{}
+	dirs := make([][2]string, 0, len(containers))
+
 	for _, c := range containers {
-		spec, err := LoadSpec(c.ProjectPath, c.Name)
-		if err != nil {
-			if rmErr := RemoveContainerByInfo(client, c); rmErr != nil {
-				return rmErr
-			}
+		spec, specErr := LoadSpec(c.ProjectPath, c.Name)
+		imageTag := c.ImageTag
+		if specErr == nil && spec.ImageTag != "" {
+			imageTag = spec.ImageTag
+		}
+
+		if err := client.RemoveContainer(c.Name); err != nil {
+			errs = append(errs, err)
 			continue
 		}
-		if err := spec.Remove(client); err != nil {
-			return err
+		if imageTag != "" {
+			images[imageTag] = struct{}{}
 		}
-		for _, v := range spec.VirtualVolumes {
-			volumes[v.Name] = struct{}{}
+		if specErr == nil {
+			for _, v := range spec.VirtualVolumes {
+				volumes[v.Name] = struct{}{}
+			}
+		}
+		dirs = append(dirs, [2]string{c.ProjectPath, c.Name})
+	}
+
+	for tag := range images {
+		if _, err := removeImage(client, tag); err != nil {
+			errs = append(errs, err)
 		}
 	}
 	for name := range volumes {
 		if err := client.RemoveVolume(name); err != nil {
-			return err
+			errs = append(errs, err)
 		}
 	}
-	return nil
+	for _, d := range dirs {
+		if err := removeContainerDirs(d[0], d[1]); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// Treats an image that is still used by another container as a warning
+// instead of an error, so callers can keep it and continue cleanup.
+func removeImage(client podman.Client, tag string) (string, error) {
+	if tag == "" {
+		return "", nil
+	}
+	if err := client.RemoveImage(tag); err != nil {
+		if errors.Is(err, podman.ErrImageInUse) {
+			return "image is still in use", nil
+		}
+		return "", err
+	}
+	return "", nil
 }
 
 func (s *Spec) buildImage(client podman.Client, out *os.File) error {
@@ -187,6 +224,9 @@ func openLog(buildCtx, name string) (*os.File, error) {
 }
 
 func removeContainerDirs(projectPath, containerName string) error {
+	if projectPath == "" || containerName == "" {
+		return nil
+	}
 	sdDir := filepath.Join(projectPath, ".morgul")
 	if err := os.RemoveAll(filepath.Join(sdDir, containerName)); err != nil {
 		return err

@@ -2,6 +2,7 @@ package podman
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os/exec"
@@ -142,15 +143,25 @@ func (c *ExecClient) StopContainer(name string, force bool) error {
 }
 
 func (c *ExecClient) RemoveContainer(name string) error {
-	return c.run("rm", "-f", name)
+	return c.run("rm", "-f", "--ignore", name)
 }
 
 func (c *ExecClient) RemoveImage(tag string) error {
-	return c.run("rmi", tag)
+	err := c.run("rmi", "--ignore", tag)
+	var exitErr *exec.ExitError
+	if errors.As(err, &exitErr) && exitErr.ExitCode() == 2 {
+		return ErrImageInUse
+	}
+	return err
 }
 
 func (c *ExecClient) RemoveVolume(name string) error {
-	return c.run("volume", "rm", name)
+	err := c.run("volume", "rm", name)
+	var exitErr *exec.ExitError
+	if errors.As(err, &exitErr) && exitErr.ExitCode() == 1 {
+		return nil
+	}
+	return err
 }
 
 func (c *ExecClient) AttachCmd(name, shell, detachKeys string) *exec.Cmd {

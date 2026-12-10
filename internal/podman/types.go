@@ -1,5 +1,10 @@
 package podman
 
+import "errors"
+
+// Returned when podman refuses to remove an image that is still in use.
+var ErrImageInUse = errors.New("image is still in use")
+
 // Labels used to mark and identify morgul-managed containers.
 const (
 	LabelRoot        = "morgul"
