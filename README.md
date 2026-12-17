@@ -26,6 +26,7 @@ The directives shared by modules and presets are:
     - Format: `{ "src": <path>, "dst": <path>, "exclude": <pattern> }`. Symlinks are followed. Symlinks are followed, so configs can be managed with tools like `stow`.
 - `ports`: Host-to-pod port forwarding
     - Format: `{ "host": <port>, "pod": <port> }`
+    - If a host port is in use, the next free host port is chosen automatically and the resolved mapping is saved.
 - `virtual_volumes`: Named Podman volumes (owned by the pod user) for persistent pod-local storage (e.g. caches)
     - Format: `{ "name": <name>, "path": <path_on_pod> }`
 - `env_files`: Host `.env` files whose key-value pairs are injected as environment variables into the pod at runtime
