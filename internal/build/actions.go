@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"200ug/morgul/internal/config"
 	"200ug/morgul/internal/podman"
 	"200ug/morgul/internal/util"
 )
@@ -23,12 +24,22 @@ func UniqueContainerName(client podman.Client, projectName string) (string, stri
 	}
 }
 
+// Non-fatal conditions from a container launch, such as remapped host ports.
+type LaunchResult struct {
+	Warnings []string
+}
+
 // Builds and runs a brand new container, logging output to build.log. On
 // success the spec is persisted to pod_spec.json.
-func (s *Spec) Create(client podman.Client) error {
+func (s *Spec) Create(client podman.Client) (LaunchResult, error) {
+	return s.create(client, probeHostPort)
+}
+
+func (s *Spec) create(client podman.Client, probe portProbe) (LaunchResult, error) {
+	var res LaunchResult
 	logFile, err := openLog(s.BuildCtx, "build.log")
 	if err != nil {
-		return err
+		return res, err
 	}
 	defer logFile.Close()
 	fmt.Fprintf(logFile, "### CONTAINER BUILD LOG ###\n")
@@ -37,20 +48,25 @@ func (s *Spec) Create(client podman.Client) error {
 	fmt.Fprintf(logFile, "Project: %s\n", s.ProjectPath)
 
 	if err := s.buildImage(client, logFile); err != nil {
-		return err
+		return res, err
 	}
-	if err := s.runContainer(client, logFile); err != nil {
-		return err
+	if err := s.launchContainer(client, logFile, probe, &res); err != nil {
+		return res, err
 	}
-	return s.WriteToDisk()
+	return res, s.WriteToDisk()
 }
 
 // Stops and removes the old container instance, rebuilding the image only if
 // it no longer exists, then runs a fresh container with the updated spec.
-func (s *Spec) Recreate(client podman.Client) error {
+func (s *Spec) Recreate(client podman.Client) (LaunchResult, error) {
+	return s.recreate(client, probeHostPort)
+}
+
+func (s *Spec) recreate(client podman.Client, probe portProbe) (LaunchResult, error) {
+	var res LaunchResult
 	logFile, err := openLog(s.BuildCtx, "recreate.log")
 	if err != nil {
-		return err
+		return res, err
 	}
 	defer logFile.Close()
 	fmt.Fprintf(logFile, "### CONTAINER RECREATE LOG ###\n")
@@ -60,7 +76,7 @@ func (s *Spec) Recreate(client podman.Client) error {
 
 	if !client.ImageExists(s.ImageTag) {
 		if err := s.buildImage(client, logFile); err != nil {
-			return err
+			return res, err
 		}
 	} else {
 		fmt.Fprintf(logFile, "Reusing existing image %s\n", s.ImageTag)
@@ -69,18 +85,18 @@ func (s *Spec) Recreate(client podman.Client) error {
 	if exists, running := client.ContainerExists(s.ContainerName); exists {
 		if running {
 			if err := client.StopContainer(s.ContainerName, false); err != nil {
-				return err
+				return res, err
 			}
 		}
 		if err := client.RemoveContainer(s.ContainerName); err != nil {
-			return err
+			return res, err
 		}
 	}
 
-	if err := s.runContainer(client, logFile); err != nil {
-		return err
+	if err := s.launchContainer(client, logFile, probe, &res); err != nil {
+		return res, err
 	}
-	return s.WriteToDisk()
+	return res, s.WriteToDisk()
 }
 
 // Non-fatal conditions from a removal, such as an image that remains in use.
@@ -182,6 +198,46 @@ func removeImage(client podman.Client, tag string) (string, error) {
 		return "", err
 	}
 	return "", nil
+}
+
+// Resolves host ports before launching, retries when a chosen port is taken
+// before podman binds it, and records remapped ports as warnings.
+func (s *Spec) launchContainer(client podman.Client, out *os.File, probe portProbe, res *LaunchResult) error {
+	requested := append([]config.PortMap(nil), s.Ports...)
+	resolved, err := resolvePorts(s.Ports, probe)
+	if err != nil {
+		return err
+	}
+	s.Ports = resolved
+
+	for attempt := 0; ; attempt++ {
+		runErr := s.runContainer(client, out)
+		if runErr == nil {
+			warnings := portRemapWarnings(requested, s.Ports)
+			for _, w := range warnings {
+				fmt.Fprintf(out, "%s\n", w)
+			}
+			res.Warnings = append(res.Warnings, warnings...)
+			return nil
+		}
+		if attempt >= maxPortRetries || len(s.Ports) == 0 {
+			return runErr
+		}
+
+		free, probeErr := allPortsAvailable(s.Ports, probe)
+		if probeErr != nil || free {
+			return runErr
+		}
+
+		if rmErr := client.RemoveContainer(s.ContainerName); rmErr != nil {
+			return fmt.Errorf("%w; cleanup failed: %w", runErr, rmErr)
+		}
+		next, err := resolvePorts(s.Ports, probe)
+		if err != nil {
+			return err
+		}
+		s.Ports = next
+	}
 }
 
 func (s *Spec) buildImage(client podman.Client, out *os.File) error {

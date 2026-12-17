@@ -65,19 +65,21 @@ func createCmd(client podman.Client, bp *config.Blueprint, baseDockerfile, userH
 		if err != nil {
 			return opResultMsg{err: err}
 		}
-		if err := spec.Create(client); err != nil {
+		res, err := spec.Create(client)
+		if err != nil {
 			return opResultMsg{err: err}
 		}
-		return opResultMsg{notif: "Container created successfully"}
+		return opResultMsg{notif: "Container created successfully", warn: strings.Join(res.Warnings, "; ")}
 	}
 }
 
 func recreateCmd(client podman.Client, spec *build.Spec) tea.Cmd {
 	return func() tea.Msg {
-		if err := spec.Recreate(client); err != nil {
+		res, err := spec.Recreate(client)
+		if err != nil {
 			return opResultMsg{err: err}
 		}
-		return opResultMsg{notif: "Container recreated successfully"}
+		return opResultMsg{notif: "Container recreated successfully", warn: strings.Join(res.Warnings, "; ")}
 	}
 }
 

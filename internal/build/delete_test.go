@@ -18,6 +18,10 @@ type fakeClient struct {
 	imageErr  error
 	volumeErr error
 
+	runErrors []error
+	runOpts   []podman.RunOpts
+	onRun     func()
+
 	stopped []string
 	removed []string
 	images  []string
@@ -29,8 +33,19 @@ func (f *fakeClient) ListContainers() ([]podman.Container, error) { return nil, 
 func (f *fakeClient) BuildImage(string, string, string, map[string]string, io.Writer) error {
 	return nil
 }
-func (f *fakeClient) RunContainer(podman.RunOpts, io.Writer) error { return nil }
-func (f *fakeClient) StartContainer(string) error                  { return nil }
+func (f *fakeClient) RunContainer(opts podman.RunOpts, _ io.Writer) error {
+	f.runOpts = append(f.runOpts, opts)
+	if f.onRun != nil {
+		f.onRun()
+	}
+	if len(f.runErrors) > 0 {
+		err := f.runErrors[0]
+		f.runErrors = f.runErrors[1:]
+		return err
+	}
+	return nil
+}
+func (f *fakeClient) StartContainer(string) error { return nil }
 func (f *fakeClient) StopContainer(name string, force bool) error {
 	f.stopped = append(f.stopped, name)
 	return nil

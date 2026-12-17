@@ -2,8 +2,13 @@ package tui
 
 import (
 	"errors"
+	"io"
+	"net"
+	"strings"
 	"testing"
 
+	"200ug/morgul/internal/build"
+	"200ug/morgul/internal/config"
 	"200ug/morgul/internal/podman"
 )
 
@@ -31,6 +36,43 @@ func (f *fakeStopClient) RemoveImage(string) error {
 
 func (f *fakeStopClient) ContainerExists(string) (bool, bool) {
 	return f.exists, f.running
+}
+
+func (f *fakeStopClient) ImageExists(string) bool { return true }
+
+func (f *fakeStopClient) RunContainer(podman.RunOpts, io.Writer) error { return nil }
+
+func TestRecreateCmd_WarnsOnRemappedPort(t *testing.T) {
+	ln, err := net.Listen("tcp", ":0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+
+	port := ln.Addr().(*net.TCPAddr).Port
+	bp := &config.Blueprint{
+		Name:    "golang",
+		Modules: []string{"golang"},
+		Ports:   []config.PortMap{{Host: port, Container: 80}},
+	}
+	spec, err := build.NewSpec(bp, t.TempDir(), "proj-atomics", "atomics")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	msg, ok := recreateCmd(&fakeStopClient{}, spec)().(opResultMsg)
+	if !ok {
+		t.Fatalf("unexpected message type")
+	}
+	if msg.err != nil {
+		t.Fatalf("unexpected error: %v", msg.err)
+	}
+	if msg.notif != "Container recreated successfully" {
+		t.Errorf("notification: got %q", msg.notif)
+	}
+	if !strings.Contains(msg.warn, "remapped") {
+		t.Errorf("expected a port remap warning, got %q", msg.warn)
+	}
 }
 
 func TestRemoveCmd_WarnsWhenSpecMissingAndImageInUse(t *testing.T) {
